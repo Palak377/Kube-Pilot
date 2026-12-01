@@ -108,15 +108,13 @@ type AnalyzePodInput struct {
 	PodName   string `json:"pod_name" jsonschema_description:"Name of the Kubernetes pod to analyze."`
 	Namespace string `json:"namespace" jsonschema_description:"Namespace where the pod exists."`
 }
-type DiagnoseNodeInput struct {
-	NodeName string `json:"node_name" jsonschema_description:"Name of the Kubernetes node to diagnose."`
-}
 
 // RegisterTools registers Kubernetes tools with the MCP server.
 func RegisterTools(
 	server *sdk.Server,
 	clientset *kubernetes.Clientset,
 	gemini *ai.GeminiClient,
+	history services.RestartHistoryStore,
 ) {
 
 	// TOOL 1: LIST PODS
@@ -533,6 +531,7 @@ func RegisterTools(
 				gemini,
 				input.Namespace,
 				input.PodName,
+				history,
 			)
 
 			if err != nil {
@@ -542,35 +541,28 @@ func RegisterTools(
 			return nil, result, nil
 		},
 	)
-	// TOOL 9: DIAGNOSE NODE
-	sdk.AddTool(
-		server,
-		&sdk.Tool{
-			Name:        "diagnose_node",
-			Description: "Diagnose a Kubernetes node by checking readiness, resource pressure, capacity, allocatable resources, taints, and node events.",
-		},
-		func(
-			ctx context.Context,
-			req *sdk.CallToolRequest,
-			input DiagnoseNodeInput,
-		) (*sdk.CallToolResult, diagnostics.NodeDiagnosticReport, error) {
 
-			if input.NodeName == "" {
-				return nil, diagnostics.NodeDiagnosticReport{},
-					fmt.Errorf("node_name is required")
-			}
+	// TOOL 10: GET PERSISTED RESTART HISTORY
+	type GetRestartHistoryInput struct {
+		PodName   string `json:"pod_name" jsonschema_description:"Kubernetes pod name."`
+		Namespace string `json:"namespace" jsonschema_description:"Kubernetes namespace."`
+		Limit     int    `json:"limit,omitempty" jsonschema_description:"Maximum number of observations (1-500; defaults to 100)."`
+	}
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "get_restart_history",
+		Description: "Retrieve restart observations persisted by KubePilot in MySQL. History starts when the collector begins observing the cluster and may contain gaps between polls.",
+	}, func(ctx context.Context, req *sdk.CallToolRequest, input GetRestartHistoryInput) (*sdk.CallToolResult, []services.RestartObservation, error) {
+		if input.PodName == "" || input.Namespace == "" {
+			return nil, nil, fmt.Errorf("pod_name and namespace are required")
+		}
+		if history == nil {
+			return nil, nil, fmt.Errorf("restart history storage is not configured")
+		}
+		items, err := history.GetHistory(ctx, input.Namespace, input.PodName, "", input.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, items, nil
+	})
 
-			report, err := diagnostics.DiagnoseNode(
-				ctx,
-				clientset,
-				input.NodeName,
-			)
-
-			if err != nil {
-				return nil, diagnostics.NodeDiagnosticReport{}, err
-			}
-
-			return nil, report, nil
-		},
-	)
 }

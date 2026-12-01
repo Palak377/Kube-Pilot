@@ -1,64 +1,82 @@
-
 package main
 
 import (
-    "context"
-    "log"
-    "net/http"
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
-    "github.com/Palak377/Kube-Pilot/internal/ai"
-    "github.com/Palak377/Kube-Pilot/internal/kubernetes"
-    "github.com/Palak377/Kube-Pilot/internal/mcp"
-    sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-    "github.com/joho/godotenv"
+	"github.com/Palak377/Kube-Pilot/internal/ai"
+	"github.com/Palak377/Kube-Pilot/internal/database"
+	"github.com/Palak377/Kube-Pilot/internal/kubernetes"
+	"github.com/Palak377/Kube-Pilot/internal/mcp"
+	"github.com/Palak377/Kube-Pilot/internal/services"
+	"github.com/joho/godotenv"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func main() {
-
 	if err := godotenv.Load(); err != nil {
-		log.Fatal("Error loading .env file")
+		log.Println("No .env file loaded; using process environment variables")
 	}
 
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	geminiClient, err := ai.NewGeminiClient(ctx)
 	if err != nil {
 		log.Fatal("Failed to initialize Gemini: ", err)
 	}
-	// Connect to Kubernetes.
+
 	clientset, err := kubernetes.NewClient()
 	if err != nil {
 		log.Fatalf("Failed to connect to Kubernetes: %v", err)
 	}
-
 	log.Println("Connected to Kubernetes successfully!")
 
-	// Create the MCP server.
-	server := sdk.NewServer(
-		&sdk.Implementation{
-			Name:    "kubepilot",
-			Version: "1.0.0",
-		},
-		nil,
-	)
+	db, err := database.OpenMySQL(ctx)
+	if err != nil {
+		log.Fatalf("Failed to connect to MySQL: %v", err)
+	}
+	defer db.Close()
+	if err := database.RunMigrations(ctx, db); err != nil {
+		log.Fatalf("Database migration failed: %v", err)
+	}
+	log.Println("Connected to MySQL and migrations completed")
 
-	// Register Kubernetes MCP tools.
-	mcp.RegisterTools(server, clientset, geminiClient)
+	history := services.NewRestartHistory(db)
+	go services.StartHistoryCollector(ctx, clientset, history, 15*time.Second)
 
-	// Create the HTTP handler for MCP.
-	handler := sdk.NewStreamableHTTPHandler(
-		func(r *http.Request) *sdk.Server {
-			return server
-		},
-		nil,
-	)
+	server := sdk.NewServer(&sdk.Implementation{Name: "kubepilot", Version: "1.1.0"}, nil)
+	mcp.RegisterTools(server, clientset, geminiClient, history)
 
-	// Start the HTTP server.
-	http.Handle("/mcp", handler)
+	handler := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server { return server }, nil)
+	mux := http.NewServeMux()
+	mux.Handle("/mcp", handler)
+	httpServer := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 
-	log.Println("KubePilot MCP server running at http://localhost:8080/mcp")
+	serverErr := make(chan error, 1)
+	go func() {
+		log.Println("KubePilot MCP server running at http://localhost:8080/mcp")
+		serverErr <- httpServer.ListenAndServe()
+	}()
 
-	if err := http.ListenAndServe(":8080", nil); err != nil {
-		log.Fatalf("Server failed: %v", err)
+	select {
+	case <-ctx.Done():
+		log.Println("Shutdown signal received")
+	case err := <-serverErr:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("HTTP server failed: %v", err)
+		}
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		log.Printf("HTTP shutdown error: %v", err)
 	}
 }

@@ -3,11 +3,21 @@ package diagnostics
 import (
 	"context"
 	"fmt"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
+
+// NodeEvent contains a node event and its timestamp.
+type NodeEvent struct {
+	Type      string `json:"type"`
+	Reason    string `json:"reason"`
+	Message   string `json:"message"`
+	Count     int32  `json:"count"`
+	Timestamp string `json:"timestamp"`
+}
 
 // NodeDiagnosticReport contains information collected while diagnosing a node.
 type NodeDiagnosticReport struct {
@@ -20,10 +30,31 @@ type NodeDiagnosticReport struct {
 	Capacity          map[string]string `json:"capacity"`
 	Allocatable       map[string]string `json:"allocatable"`
 	Taints            []string          `json:"taints"`
-	Events            []string          `json:"events"`
+	Events            []NodeEvent       `json:"events"`
 	Healthy           bool              `json:"healthy"`
 	Issues            []string          `json:"issues"`
 	Summary           string            `json:"summary"`
+}
+
+// getEventTimestamp returns the best available timestamp for a Kubernetes event.
+func getEventTimestamp(event corev1.Event) string {
+	if !event.EventTime.IsZero() {
+		return event.EventTime.Time.Format(time.RFC3339)
+	}
+
+	if !event.LastTimestamp.IsZero() {
+		return event.LastTimestamp.Time.Format(time.RFC3339)
+	}
+
+	if !event.FirstTimestamp.IsZero() {
+		return event.FirstTimestamp.Time.Format(time.RFC3339)
+	}
+
+	if !event.CreationTimestamp.IsZero() {
+		return event.CreationTimestamp.Time.Format(time.RFC3339)
+	}
+
+	return "unavailable"
 }
 
 // DiagnoseNode collects node health, resource, taint, and event information.
@@ -58,7 +89,7 @@ func DiagnoseNode(
 		Capacity:    map[string]string{},
 		Allocatable: map[string]string{},
 		Taints:      []string{},
-		Events:      []string{},
+		Events:      []NodeEvent{},
 		Issues:      []string{},
 	}
 
@@ -155,13 +186,13 @@ func DiagnoseNode(
 		// Warning events do not automatically mean the node is currently unhealthy.
 		report.Events = append(
 			report.Events,
-			fmt.Sprintf(
-				"Type: %s | Reason: %s | Message: %s | Count: %d",
-				event.Type,
-				event.Reason,
-				event.Message,
-				event.Count,
-			),
+			NodeEvent{
+				Type:      event.Type,
+				Reason:    event.Reason,
+				Message:   event.Message,
+				Count:     event.Count,
+				Timestamp: getEventTimestamp(event),
+			},
 		)
 	}
 
