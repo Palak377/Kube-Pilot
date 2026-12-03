@@ -115,6 +115,7 @@ func RegisterTools(
 	clientset *kubernetes.Clientset,
 	gemini *ai.GeminiClient,
 	history services.RestartHistoryStore,
+	infrastructureHistory services.InfrastructureHistoryStore,
 ) {
 
 	// TOOL 1: LIST PODS
@@ -208,12 +209,12 @@ func RegisterTools(
 			}
 			defer stream.Close()
 
-			logBytes, err := io.ReadAll(stream)
+			logBytes, err := io.ReadAll(io.LimitReader(stream, 1<<20))
 			if err != nil {
 				return nil, PodLogsOutput{}, err
 			}
 
-			logs := string(logBytes)
+			logs := services.SanitizeLogs(string(logBytes))
 
 			log.Printf("Successfully retrieved logs for pod %s", input.PodName)
 
@@ -436,6 +437,21 @@ func RegisterTools(
 					fmt.Errorf("container name is required")
 			}
 
+			pod, err := clientset.CoreV1().Pods(input.Namespace).Get(ctx, input.PodName, metav1.GetOptions{})
+			if err != nil {
+				return nil, PodLogsOutput{}, fmt.Errorf("failed to get pod: %w", err)
+			}
+			containerFound := false
+			for _, container := range pod.Spec.Containers {
+				if container.Name == input.Container {
+					containerFound = true
+					break
+				}
+			}
+			if !containerFound {
+				return nil, PodLogsOutput{}, fmt.Errorf("container %q was not found in pod %q", input.Container, input.PodName)
+			}
+
 			logOptions := &corev1.PodLogOptions{
 				Container: input.Container,
 				Previous:  true,
@@ -454,7 +470,7 @@ func RegisterTools(
 			}
 			defer stream.Close()
 
-			logBytes, err := io.ReadAll(stream)
+			logBytes, err := io.ReadAll(io.LimitReader(stream, 1<<20))
 			if err != nil {
 				return nil, PodLogsOutput{}, err
 			}
@@ -463,7 +479,7 @@ func RegisterTools(
 				PodName:   input.PodName,
 				Namespace: input.Namespace,
 				Container: input.Container,
-				Logs:      string(logBytes),
+				Logs:      services.SanitizeLogs(string(logBytes)),
 			}, nil
 		},
 	)
@@ -532,6 +548,7 @@ func RegisterTools(
 				input.Namespace,
 				input.PodName,
 				history,
+				infrastructureHistory,
 			)
 
 			if err != nil {
@@ -563,6 +580,29 @@ func RegisterTools(
 			return nil, nil, err
 		}
 		return nil, items, nil
+	})
+
+	// TOOL 11: GET INFRASTRUCTURE HISTORY
+	type GetInfrastructureHistoryInput struct {
+		NodeName string `json:"node_name,omitempty" jsonschema_description:"Optional Kubernetes node name filter for boot history."`
+		Limit    int    `json:"limit,omitempty" jsonschema_description:"Maximum number of records per history type (1-500; defaults to 100)."`
+	}
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "get_infrastructure_history",
+		Description: "Retrieve KubePilot-observed node boot ID changes and Kubernetes API availability transitions from MySQL. Times represent detection times, not guaranteed actual boot or outage start times.",
+	}, func(ctx context.Context, req *sdk.CallToolRequest, input GetInfrastructureHistoryInput) (*sdk.CallToolResult, map[string]any, error) {
+		if infrastructureHistory == nil {
+			return nil, nil, fmt.Errorf("infrastructure history storage is not configured")
+		}
+		boots, err := infrastructureHistory.GetNodeBootHistory(ctx, input.NodeName, input.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		availability, err := infrastructureHistory.GetClusterAvailabilityHistory(ctx, input.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, map[string]any{"node_boot_history": boots, "cluster_availability_history": availability}, nil
 	})
 
 }

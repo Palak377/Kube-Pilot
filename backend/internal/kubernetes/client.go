@@ -1,10 +1,8 @@
-
 package kubernetes
 
 import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
-	
 )
 
 // NewClient connects to the Kubernetes cluster using the local kubeconfig.

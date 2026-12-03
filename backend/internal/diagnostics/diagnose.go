@@ -187,7 +187,8 @@ func DiagnosePod(
 
 	for _, event := range events.Items {
 		if event.InvolvedObject.Name != pod.Name ||
-			event.InvolvedObject.Kind != "Pod" {
+			event.InvolvedObject.Kind != "Pod" ||
+			(event.InvolvedObject.UID != "" && event.InvolvedObject.UID != pod.UID) {
 			continue
 		}
 

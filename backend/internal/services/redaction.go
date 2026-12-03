@@ -1,4 +1,3 @@
-
 package services
 
 import (
@@ -34,4 +33,9 @@ func sanitizeLogs(logs string) string {
 	logs = truncateLogs(logs, 10000)
 
 	return logs
+}
+
+// SanitizeLogs redacts common credential patterns and limits returned log size.
+func SanitizeLogs(logs string) string {
+	return sanitizeLogs(logs)
 }

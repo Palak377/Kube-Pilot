@@ -1,4 +1,3 @@
-
 // package ai
 
 // import (
@@ -49,8 +48,8 @@
 // 		return "", fmt.Errorf("Gemini generation failed: %w", err)
 // 	}
 
-// 	return result.Text(), nil
-// }
+//		return result.Text(), nil
+//	}
 package ai
 
 import (

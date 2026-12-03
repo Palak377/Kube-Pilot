@@ -51,13 +51,33 @@ func main() {
 	history := services.NewRestartHistory(db)
 	go services.StartHistoryCollector(ctx, clientset, history, 15*time.Second)
 
+	infrastructureHistory := services.NewInfrastructureHistory(db)
+	go services.StartInfrastructureCollector(ctx, clientset, infrastructureHistory, 15*time.Second)
+
 	server := sdk.NewServer(&sdk.Implementation{Name: "kubepilot", Version: "1.1.0"}, nil)
-	mcp.RegisterTools(server, clientset, geminiClient, history)
+	mcp.RegisterTools(server, clientset, geminiClient, history, infrastructureHistory)
 
 	handler := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server { return server }, nil)
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", handler)
-	httpServer := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	httpServer := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 
 	serverErr := make(chan error, 1)
 	go func() {

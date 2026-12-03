@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql"
+	"github.com/go-sql-driver/mysql"
 )
 
 // OpenMySQL creates and verifies a MySQL connection using MYSQL_* environment variables.
@@ -20,16 +20,28 @@ func OpenMySQL(ctx context.Context) (*sql.DB, error) {
 	password := os.Getenv("MYSQL_PASSWORD")
 	database := envOr("MYSQL_DATABASE", "kubepilot")
 
-	if _, err := strconv.Atoi(port); err != nil {
-		return nil, fmt.Errorf("MYSQL_PORT must be a number: %w", err)
+	portNumber, err := strconv.Atoi(port)
+	if err != nil || portNumber < 1 || portNumber > 65535 {
+		return nil, fmt.Errorf("MYSQL_PORT must be a valid TCP port between 1 and 65535")
 	}
 	if database == "" {
 		return nil, fmt.Errorf("MYSQL_DATABASE cannot be empty")
 	}
 
 	address := net.JoinHostPort(host, port)
-	config := fmt.Sprintf("%s:%s@tcp(%s)/%s?parseTime=true&charset=utf8mb4&loc=UTC", user, password, address, database)
-	db, err := sql.Open("mysql", config)
+	config := mysql.Config{
+		User:      user,
+		Passwd:    password,
+		Net:       "tcp",
+		Addr:      address,
+		DBName:    database,
+		ParseTime: true,
+		Loc:       time.UTC,
+		Params:    map[string]string{"charset": "utf8mb4"},
+	}
+
+	dsn := config.FormatDSN()
+	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open MySQL: %w", err)
 	}
