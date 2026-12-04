@@ -1,8 +1,8 @@
-# 🚀 KubePilot – AI-Powered Kubernetes Troubleshooting Assistant
+ 🚀 KubePilot – AI-Powered Kubernetes Troubleshooting Assistant
 
 > An AI-powered Kubernetes monitoring and troubleshooting platform built using Next.js, TypeScript, Go, MCP, MySQL, Docker and Kubernetes.
 
-**Status:** 🚧 Under Development
+**Status:** ✅ Completed
 
 ## 📌 Overview
 
@@ -10,9 +10,23 @@ KubePilot is an AI-powered Kubernetes troubleshooting assistant designed to simp
 
 Managing Kubernetes clusters can be challenging, especially when applications experience issues such as `CrashLoopBackOff`, `ImagePullBackOff`, failed deployments or container failures.
 
-KubePilot aims to simplify this process by combining a web-based monitoring dashboard with an MCP (Model Context Protocol) server that allows AI clients to interact with Kubernetes clusters through custom tools.
+KubePilot simplifies this process by combining a web-based monitoring dashboard with an MCP (Model Context Protocol) server that allows AI clients to interact with Kubernetes clusters through custom tools.
 
-Users will be able to inspect their clusters, retrieve pod logs, analyze Kubernetes events and receive AI-assisted troubleshooting recommendations.
+Users can inspect their clusters, retrieve pod logs, analyze Kubernetes events and receive AI-assisted troubleshooting recommendations powered by Gemini AI.
+
+## 🖼️ Dashboard & UI Showcase
+
+### Cluster Overview
+![Cluster Overview](./images/overview.png)
+
+### Pod Inventory
+![Pod Inventory](./images/podinventory.png)
+
+### AI Pod Investigation
+![AI Pod Investigation](./images/pod%20investigation.png)
+
+### MCP Tool Registry
+![MCP Tool Registry](./images/mcptools.png)
 
 ## 🎯 Problem Statement
 
@@ -27,7 +41,7 @@ kubectl logs <pod-name>
 kubectl get events
 ```
 
-KubePilot aims to bring these operations together through a centralized dashboard and AI-powered MCP integration.
+KubePilot brings these operations together through a centralized dashboard and AI-powered MCP integration.
 
 ## 🏗️ Workflow Architecture
 
@@ -62,11 +76,11 @@ flowchart TD
 
 1. **Frontend:** Next.js provides the monitoring dashboard and user interface.
 2. **REST API:** The Go backend handles frontend requests and application logic.
-3. **MCP Server:** Exposes Kubernetes operations as standardized MCP tools.
+3. **MCP Server:** Exposes Kubernetes operations as standardized MCP tools (`analyze_pod`, `describe_pod`, `diagnose_deployment`, `diagnose_pod`, `get_cluster_events`, `get_infrastructure_history`, `get_pod_logs`, `get_previous_pod_logs`, `get_restart_history`, `list_pods`).
 4. **AI Client:** Connects to the MCP server and invokes tools based on user requests.
 5. **Kubernetes Integration:** Communicates with Kubernetes clusters to retrieve information.
-6. **MySQL:** Stores user information, registered clusters, incidents and diagnostic history.
-7. **Diagnostic Engine:** Analyzes Kubernetes status, logs and events to identify potential problems.
+6. **MySQL:** Stores user information, registered clusters, incidents, restart observations and infrastructure history.
+7. **Diagnostic Engine:** Analyzes Kubernetes status, logs and events alongside Gemini AI to identify root causes and troubleshooting recommendations.
 
 ## 🛠️ Tech Stack
 
@@ -77,6 +91,7 @@ flowchart TD
 | Tailwind CSS | UI styling |
 | Go (Golang) | Backend development |
 | Model Context Protocol (MCP) | AI-tool integration |
+| Gemini AI | AI-assisted pod diagnostics and root-cause analysis |
 | MySQL | Relational database |
 | Docker | Containerization |
 | Kubernetes | Container orchestration |
@@ -84,22 +99,21 @@ flowchart TD
 | MCP Go SDK | MCP server implementation |
 | Claude Desktop / MCP-compatible client | AI integration |
 
-## ✨ Planned Features
+## ✨ Features
 
-- [ ] Kubernetes cluster monitoring
-- [ ] Pod status and health monitoring
-- [ ] Deployment monitoring
-- [ ] Container log retrieval
-- [ ] Kubernetes event inspection
-- [ ] MCP server implementation in Go
-- [ ] Custom MCP tools for Kubernetes operations
-- [ ] AI-powered troubleshooting
-- [ ] Root-cause investigation
-- [ ] Troubleshooting recommendations
-- [ ] MySQL incident history
-- [ ] Next.js monitoring dashboard
-- [ ] Docker containerization
-- [ ] Kubernetes deployment
+- [x] Kubernetes cluster monitoring
+- [x] Pod status and health monitoring
+- [x] Deployment monitoring
+- [x] Container log and previous crash log retrieval
+- [x] Kubernetes event inspection
+- [x] MCP server implementation in Go with 10 registered tools
+- [x] AI-powered troubleshooting with Gemini AI
+- [x] Root-cause investigation
+- [x] Troubleshooting recommendations
+- [x] MySQL incident, restart and infrastructure history
+- [x] Next.js monitoring dashboard
+- [x] Docker containerization
+- [x] Kubernetes deployment
 
 ## 📁 Project Structure
 
@@ -121,6 +135,12 @@ kubepilot/
 │   ├── migrations/
 │   └── go.mod
 │
+├── images/
+│   ├── mcptools.png
+│   ├── overview.png
+│   ├── pod investigation.png
+│   └── podinventory.png
+│
 ├── infrastructure/
 │   ├── docker/
 │   └── kubernetes/
@@ -131,7 +151,7 @@ kubepilot/
 
 ## ⚙️ Installation Requirements
 
-Install the following tools before starting development:
+Install the following tools before running the project:
 
 | Tool | Purpose |
 |---|---|
@@ -162,7 +182,7 @@ npm install
 npm run dev
 ```
 
-Frontend will run at:
+Frontend runs at:
 
 ```text
 http://localhost:3000
@@ -176,7 +196,7 @@ go mod tidy
 go run ./cmd/server
 ```
 
-Backend will run at the configured server address once implemented.
+Backend runs at `http://localhost:8080`.
 
 ### 4. Start Kubernetes
 
@@ -195,7 +215,7 @@ kubectl get pods -A
 
 ### 5. Connect MCP Inspector
 
-Once the Go MCP server is implemented, start MCP Inspector:
+Start MCP Inspector:
 
 ```bash
 npx @modelcontextprotocol/inspector
@@ -205,7 +225,7 @@ Connect it to the KubePilot MCP server using the configured transport and endpoi
 
 ## 🔐 Security
 
-KubePilot will initially use read-only Kubernetes operations.
+KubePilot uses read-only Kubernetes operations by default.
 
 Future cluster-modifying actions will require explicit authorization and confirmation.
 
@@ -213,16 +233,16 @@ Sensitive credentials and Kubernetes configuration must never be committed to th
 
 ## 🗺️ Development Roadmap
 
-- [ ] Phase 1: Project initialization
-- [ ] Phase 2: Go backend and REST API
-- [ ] Phase 3: Go MCP server and custom tools
-- [ ] Phase 4: MCP Inspector integration
-- [ ] Phase 5: Kubernetes API integration
-- [ ] Phase 6: MySQL integration
-- [ ] Phase 7: Next.js dashboard
-- [ ] Phase 8: AI integration
-- [ ] Phase 9: Dockerization
-- [ ] Phase 10: Kubernetes deployment
+- [x] Phase 1: Project initialization
+- [x] Phase 2: Go backend and REST API
+- [x] Phase 3: Go MCP server and custom tools
+- [x] Phase 4: MCP Inspector integration
+- [x] Phase 5: Kubernetes API integration
+- [x] Phase 6: MySQL integration
+- [x] Phase 7: Next.js dashboard
+- [x] Phase 8: AI integration
+- [x] Phase 9: Dockerization
+- [x] Phase 10: Kubernetes deployment
 
 ## 👨‍💻 Author
 

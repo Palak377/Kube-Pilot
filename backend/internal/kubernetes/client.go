@@ -1,27 +1,42 @@
 package kubernetes
 
 import (
-	"k8s.io/client-go/kubernetes"
+	"fmt"
+	"os"
+
+	k8s "k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 )
 
-// NewClient connects to the Kubernetes cluster using the local kubeconfig.
-func NewClient() (*kubernetes.Clientset, error) {
+// NewClient supports both in-cluster Kubernetes and local development.
+func NewClient() (*k8s.Clientset, error) {
+	var config *rest.Config
+	var err error
 
-	// Load the default kubeconfig from ~/.kube/config.
-	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		clientcmd.NewDefaultClientConfigLoadingRules(),
-		&clientcmd.ConfigOverrides{},
-	).ClientConfig()
+	// First try in-cluster credentials.
+	config, err = rest.InClusterConfig()
 
+	// Fall back to kubeconfig for local development.
 	if err != nil {
-		return nil, err
+		kubeconfig := os.Getenv("KUBECONFIG")
+		if kubeconfig == "" {
+			config, err = clientcmd.BuildConfigFromFlags(
+				"",
+				clientcmd.RecommendedHomeFile,
+			)
+		} else {
+			config, err = clientcmd.BuildConfigFromFlags("", kubeconfig)
+		}
 	}
 
-	// Create the Kubernetes client.
-	clientset, err := kubernetes.NewForConfig(config)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to load Kubernetes configuration: %w", err)
+	}
+
+	clientset, err := k8s.NewForConfig(config)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create Kubernetes client: %w", err)
 	}
 
 	return clientset, nil

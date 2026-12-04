@@ -1,0 +1,75 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubepilot
+  namespace: kubepilot
+spec:
+  type: ClusterIP
+  selector:
+    app: kubepilot
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubepilot
+  namespace: kubepilot
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kubepilot
+  template:
+    metadata:
+      labels:
+        app: kubepilot
+    spec:
+      serviceAccountName: kubepilot
+      containers:
+        - name: kubepilot
+          image: kubepilot-backend:latest
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: kubepilot-config
+          env:
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: kubepilot-secrets
+                  key: GEMINI_API_KEY
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kubepilot-secrets
+                  key: MYSQL_PASSWORD
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
