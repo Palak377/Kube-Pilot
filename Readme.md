@@ -99,6 +99,9 @@ flowchart TD
 | MCP Go SDK | MCP server implementation |
 | Claude Desktop / MCP-compatible client | AI integration |
 
+
+```
+
 ## ✨ Features
 
 - [x] Kubernetes cluster monitoring
@@ -133,6 +136,9 @@ Install the following tools before running the project:
 | Minikube | Run a local Kubernetes cluster |
 | MySQL | Relational database |
 | VS Code | Development environment |
+
+
+```
 
 ## 🚀 Getting Started
 
