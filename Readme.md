@@ -115,38 +115,7 @@ flowchart TD
 - [x] Docker containerization
 - [x] Kubernetes deployment
 
-## 📁 Project Structure
 
-```text
-kubepilot/
-│
-├── frontend/
-│   └── Next.js + TypeScript application
-│
-├── backend/
-│   ├── cmd/
-│   ├── internal/
-│   │   ├── api/
-│   │   ├── mcp/
-│   │   ├── kubernetes/
-│   │   ├── diagnostics/
-│   │   ├── database/
-│   │   └── services/
-│   ├── migrations/
-│   └── go.mod
-│
-├── images/
-│   ├── mcptools.png
-│   ├── overview.png
-│   ├── pod investigation.png
-│   └── podinventory.png
-│
-├── infrastructure/
-│   ├── docker/
-│   └── kubernetes/
-│
-├── docker-compose.yml
-└── README.md
 ```
 
 ## ⚙️ Installation Requirements
